@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SKY COURIER — Island Run</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+    
+    /* HUD Styling */
+    #hud {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none; display: flex; flex-direction: column; justify-content: space-between;
+      padding: 20px; color: #8ecae6; text-shadow: 0 0 4px #00f5d4;
+    }
+    .hud-row { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
+    .hud-panel {
+      background: rgba(10, 25, 40, 0.75); border: 2px solid #00f5d4; border-radius: 6px;
+      padding: 12px 18px; min-width: 160px; box-shadow: 0 0 15px rgba(0,245,212,0.3);
+    }
+    .hud-label { font-size: 11px; color: #ffb703; text-transform: uppercase; letter-spacing: 1px; }
+    .hud-value { font-size: 22px; font-weight: bold; color: #fff; margin-top: 2px; }
+    
+    .bar-container { width: 100%; background: #212529; height: 12px; border: 1px solid #00f5d4; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #ffb703; width: 0%; transition: width 0.1s linear; }
+    .bar-fill-blue { height: 100%; background: #00f5d4; width: 0%; transition: width 0.1s linear; }
+
+    #hud-warning {
+      position: absolute; top: 25%; left: 50%; transform: translateX(-50%);
+      font-size: 28px; font-weight: bold; color: #ff3333; text-shadow: 0 0 10px #ff0000;
+      animation: blink 0.5s infinite alternate; text-align: center;
+    }
+    #mission-banner {
+      position: absolute; top: 25%; left: 50%; transform: translateX(-50%);
+      font-size: 32px; font-weight: bold; color: #ffb703; text-shadow: 0 0 10px #ffb703;
+      pointer-events: none; text-align: center;
+    }
+    #mission-banner.hidden { display: none; }
+    @keyframes blink { from { opacity: 1; } to { opacity: 0.2; } }
+
+    /* Overlays */
+    .overlay {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(5, 12, 20, 0.85); display: flex; flex-direction: column;
+      justify-content: center; align-items: center; color: #fff; z-index: 10;
+      transition: opacity 0.3s ease;
+    }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .overlay h1 { font-size: 48px; color: #ffb703; text-shadow: 0 0 20px #ffb703; margin-bottom: 10px; letter-spacing: 2px; }
+    .overlay h2 { font-size: 24px; color: #00f5d4; margin-bottom: 20px; }
+    .overlay p { font-size: 16px; color: #adb5bd; max-width: 600px; text-align: center; line-height: 1.6; margin-bottom: 30px; }
+    .btn {
+      background: #ffb703; color: #000; border: none; padding: 14px 32px; font-size: 20px;
+      font-weight: bold; border-radius: 6px; cursor: pointer; box-shadow: 0 0 15px rgba(255,183,3,0.5);
+      transition: transform 0.1s, background 0.1s;
+    }
+    .btn:hover { background: #ffbe0b; transform: scale(1.05); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="hud">
+    <div class="hud-row">
+      <div class="hud-panel">
+        <div class="hud-label">Altitude</div>
+        <div id="hud-alt" class="hud-value">0 ft</div>
+      </div>
+      <div class="hud-panel" style="text-align: center;">
+        <div class="hud-label">Rings</div>
+        <div id="hud-rings" class="hud-value">0/8</div>
+      </div>
+      <div class="hud-panel">
+        <div class="hud-label">Speed</div>
+        <div id="hud-spd" class="hud-value">0 kts</div>
+      </div>
+    </div>
+    
+    <div id="hud-warning"></div>
+    <div id="mission-banner" class="hidden">MISSION COMPLETE</div>
+
+    <div class="hud-row">
+      <div class="hud-panel">
+        <div class="hud-label">Throttle</div>
+        <div class="bar-container"><div id="hud-throttle-bar" class="bar-fill"></div></div>
+        <div class="hud-label" style="margin-top: 8px;">Fuel</div>
+        <div class="bar-container"><div id="hud-fuel-bar" class="bar-fill-blue"></div></div>
+      </div>
+      <div class="hud-panel" style="text-align: center;">
+        <div class="hud-label">Heading</div>
+        <div id="hud-hdg" class="hud-value">0° N</div>
+        <div class="hud-label" style="margin-top: 6px;">Time</div>
+        <div id="hud-timer" class="hud-value" style="font-size: 16px;">0:00</div>
+      </div>
+      <div class="hud-panel" style="text-align: right;">
+        <div class="hud-label">Score</div>
+        <div id="hud-score" class="hud-value" style="color: #ffb703;">0</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="title-overlay" class="overlay">
+    <h1>SKY COURIER</h1>
+    <h2>Island Run Flight Adventure</h2>
+    <p>Pilot your courier plane through 8 scenic target rings over Tropical Island, land safely back on the runway. Controls: W/S Throttle, Arrow Keys / Mouse for Pitch & Roll, Q/E Yaw, C View, P Pause, R Restart.</p>
+    <button id="start-btn" class="btn">START FLIGHT</button>
+  </div>
+
+  <div id="pause-overlay" class="overlay hidden">
+    <h1>PAUSED</h1>
+    <p>Press P to Resume or R to Restart</p>
+    <button id="resume-btn" class="btn">RESUME</button>
+  </div>
+
+  <div id="end-overlay" class="overlay hidden">
+    <h1 id="end-title">MISSION COMPLETE</h1>
+    <h2 id="end-score-display">Final Score: 0</h2>
+    <p>Great flight! Press R to fly again.</p>
+    <button id="restart-btn" class="btn">FLY AGAIN</button>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
